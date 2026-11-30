@@ -342,6 +342,7 @@
       <br><br>
       <strong>Gaps are real.</strong> TrendForce does not publish every benchmark every week, and several weekly posts carry
       only one of the two figures — chart lines connect the observations that exist and never interpolate a missing week.
+      <span id="gapnote"></span>
       Data is baked into this page at build time ({{BUILT}}); nothing is fetched from your browser.
       <br><br>
       Not investment advice, and not a purchase recommendation. Verify any number against the linked source before acting
@@ -390,6 +391,12 @@ const offTxt = (st, poss = "its") => st.off_peak_pct > -0.05
   ? "at a record"
   : pct(st.off_peak_pct) + " off " + poss + " " + fmtDay(toT(st.peak_date)) + " high";
 const chg30 = st => st.chg_30d == null ? "no 30-day read" : pct(st.chg_30d) + " in 30 days";
+/* A weekly series can only be as fresh as the last session TrendForce published.
+   Say the date and the lag on the tile, so a line that stops short reads as source
+   cadence rather than a broken chart. */
+const lagDays = s => Math.max(0, Math.round((toT(DATA.as_of) - toT(s.st.last_date)) / dayMs));
+const freshNote = (s, what) => what + " · last session <b>" + fmtDay(toT(s.st.last_date)) +
+  "</b>" + (lagDays(s) > 3 ? " (" + lagDays(s) + "d behind retail)" : "");
 
 (function verdict() {
   const el = $("#verdict");
@@ -411,6 +418,12 @@ $("#lede").innerHTML =
   ") and DDR4 kits <strong>$" + fmt(s4.last, 2) + "/GB</strong> (" + offTxt(s4, "their") + "). " +
   "Contract prices are still rising, just slower: PC DRAM <strong>+13–18% QoQ</strong> for 4Q26, while NAND guidance " +
   "was cut to <strong>+8–13%</strong> on 19 Nov and points <strong>negative from 1Q27</strong>.";
+
+/* the only sentence on the page that explains a line stopping short, computed from
+   the stats so it re-derives itself on every build */
+$("#gapnote").innerHTML = "At this build the spot lines end on their last published session — DDR4 8Gb <b>" +
+  fmtDay(toT(sd.last_date)) + "</b>, 512Gb TLC <b>" + fmtDay(toT(sn.last_date)) +
+  "</b> — while the retail series runs to <b>" + fmtDay(toT(DATA.as_of)) + "</b>.";
 
 
 /* ---------------- tiles ---------------- */
@@ -438,7 +451,8 @@ TILES.forEach(tl => {
     '<canvas data-k="' + tl.key + '"></canvas>' +
     '<div class="t-note">' + (tl.key === "ddr5_retail" ? "average across " + (DATA.series.ddr5_retail.kits.at(-1)[1]) + " tracked kits"
       : tl.key === "ddr4_retail" ? "average across " + (DATA.series.ddr4_retail.kits.at(-1)[1]) + " tracked kits"
-      : tl.note) + '</div>';
+      : tl.key === "dram_spot" ? freshNote(s, "weekly benchmark spot")
+      : freshNote(s, "weekly NAND wafer spot")) + '</div>';
   tilesEl.appendChild(el);
 });
 tilesEl.querySelectorAll("canvas").forEach(c => spark(c, DATA.series[c.dataset.k], SERIES_COLORS[c.dataset.k]));

@@ -12,13 +12,15 @@ Parsing rules learned from the actual article text:
 """
 import re, json, csv, ssl, time, urllib.request, os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
 MONTHS = {m: i for i, m in enumerate(
     ["January", "February", "March", "April", "May", "June", "July",
      "August", "September", "October", "November", "December"], 1)}
+MONTHS.update({"Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "Jun": 6, "Jul": 7,
+               "Aug": 8, "Sep": 9, "Sept": 9, "Oct": 10, "Nov": 11, "Dec": 12})
 # a healthy re-parse yields ~40 priced weekly quotes; below this the upstream
 # answer is degraded and the existing history must survive untouched
 MIN_PRICED = 20
@@ -64,36 +66,82 @@ def parse(url):
                 "title": "", "err": "PARSE:" + str(e)[:80], "nand_ctx": "", "ddr4_ctx": ""}
 
 
-ISO_DATE = r"([A-Z][a-z]+) (\d{1,2})"
+ISO_DATE = r"([A-Z][a-z]{2,9})\.?\s*(\d{1,2})"
+
+# "Nov. 16" / "Sept. 2" — the dot belongs to the abbreviation, not the sentence.
+# Matched against the text BEFORE the dot, so the pattern ends on the abbreviation.
+MONTH_ABBR_AT_END = re.compile(r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)$")
 
 
-def _sentence_around(txt, idx, span=320):
-    """Text from idx forward to the next full stop (capped at span chars)."""
+def _sentence_around(txt, idx, span=420):
+    """Text from idx forward to the next real sentence end (capped at span chars).
+
+    A dot closing a month abbreviation ("Nov. 16") is NOT a sentence end. Cutting there
+    truncated the sentence before the price, which on the 25 Nov 2026 post dropped the
+    512Gb TLC quote entirely (the chart's NAND series froze on 9 Nov) and made DDR4 fall
+    back to the prior week's number. Skip abbreviation dots, then take the first real one.
+    """
     chunk = txt[idx:idx + span]
-    dot = chunk.find(". ")
-    return chunk[:dot + 1] if dot > 20 else chunk
+    for m in re.finditer(r"\.\s", chunk):
+        if m.start() <= 20:
+            continue
+        if MONTH_ABBR_AT_END.search(chunk[:m.start()]):
+            continue
+        return chunk[:m.start() + 1]
+    return chunk
 
 
 def _money_in(s):
-    """Pick the CURRENT-week figure out of a sentence."""
+    """Pick the CURRENT-week figure out of a sentence.
+
+    The last-resort "take the final US$ amount" branch is only safe once a sentence
+    boundary is trustworthy: a truncated sentence ending in "... from US$44.03 last
+    week (Nov." would hand back the PRIOR week's price, which is how the 25 Nov 2026
+    DDR4 point came out as 44.03 instead of 43.32.
+    """
     for pat in (
         r"to\s+US\$(\d+(?:\.\d+)?)\s+this week",          # "from US$x last week to US$y this week"
         r"US\$(\d+(?:\.\d+)?)\s+this week",               # "to US$y this week"
-        r"quotations arriving at US\$(\d+(?:\.\d+)?)",    # NAND phrasing
-        r"arriving at US\$(\d+(?:\.\d+)?)",
+        r"quotations arriving (?:at|to) US\$(\d+(?:\.\d+)?)",  # NAND phrasing
+        r"arriving (?:at|to) US\$(\d+(?:\.\d+)?)",
+        r"decreased to\s+US\$(\d+(?:\.\d+)?)",
         r"to\s+US\$(\d+(?:\.\d+)?)",
     ):
         m = re.search(pat, s)
-        if m:
+        if m and m.groups():
             return float(m.group(1))
+    # No current-week phrasing: only trust a lone amount if the sentence does not
+    # contrast it against "last week" (in which case the amount IS last week's).
+    if "last week" in s:
+        return None
     amounts = re.findall(r"US\$(\d+(?:\.\d+)?)", s)
     return float(amounts[-1]) if amounts else None
 
 
 def _week_date(s, year):
     m = re.search(r"this week\s*\(" + ISO_DATE + r"\)", s) or re.search(r"\(" + ISO_DATE + r"\)", s)
-    if m and MONTHS.get(m.group(1)):
-        return f"{year}-{MONTHS[m.group(1)]:02d}-{int(m.group(2)):02d}"
+    if not m:
+        return None
+    mi = MONTHS.get(m.group(1).rstrip("."))
+    if not mi:
+        return None
+    return f"{year}-{mi:02d}-{int(m.group(2)):02d}"
+
+
+def _clamp_session(d, art):
+    """TrendForce quotes the *previous* week's session, so a session date belongs in
+    [article - 21d, article]. Anything outside that is a mis-parse (wrong month, wrong
+    year at a rollover): drop the date so the builder falls back to the article date
+    instead of plotting a real price under a wrong week."""
+    if not d or not art:
+        return d
+    try:
+        dd = datetime.strptime(d, "%Y-%m-%d")
+        ad = datetime.strptime(art, "%Y-%m-%d")
+    except Exception:
+        return d
+    if ad - timedelta(days=21) <= dd <= ad:
+        return d
     return None
 
 
@@ -125,7 +173,7 @@ def _parse(url):
         val = _money_in(s)
         if val and 3 < val < 200:
             row["ddr4_mainstream_usd"] = val
-            row["ddr4_date"] = _week_date(s, y)
+            row["ddr4_date"] = _clamp_session(_week_date(s, y), row["article_date"])
             row["ddr4_ctx"] = s[:240]
             pcm = re.search(r"(-?\d+(?:\.\d+)?)%", s)
             if pcm:
@@ -138,7 +186,7 @@ def _parse(url):
         val = _money_in(s)
         if val and 0.5 < val < 60:
             row["nand512_tlc_usd"] = val
-            row["nand_date"] = _week_date(s, y)
+            row["nand_date"] = _clamp_session(_week_date(s, y), row["article_date"])
             row["nand_ctx"] = s[:240]
             pcm = re.search(r"(-?\d+(?:\.\d+)?)%", s)
             if pcm:
@@ -175,6 +223,28 @@ if __name__ == "__main__":
               f"spot_series.csv left untouched")
         print(f"{priced} DDR4 points, {priced} priced rows overall")
         raise SystemExit(0)
+    # ---- freshness self-check ------------------------------------------------
+    # A post that parsed one series but not the other is the signature of a layout
+    # change, and it freezes that one series on the chart while every other series
+    # keeps moving (the 512Gb TLC line silently ended on 9 Nov 2026 this way).
+    dated = [r for r in rows if r["article_date"]]
+    for r in sorted(dated, key=lambda r: r["article_date"])[-3:]:
+        print("   check %s  DDR4 %s  NAND512 %s  %s" % (
+            r["article_date"],
+            ("$%.3f" % r["ddr4_mainstream_usd"]) if r["ddr4_mainstream_usd"] else "MISSING",
+            ("$%.3f" % r["nand512_tlc_usd"]) if r["nand512_tlc_usd"] else "MISSING",
+            r["url"].rstrip("/").rsplit("/", 1)[-1][:52]))
+    newest = max(dated, key=lambda r: r["article_date"]) if dated else None
+    if newest:
+        for field, label in (("ddr4_mainstream_usd", "DDR4"), ("nand512_tlc_usd", "NAND512")):
+            if newest[field]:
+                continue
+            prior = [r for r in dated if r["article_date"] < newest["article_date"] and r[field]]
+            if prior:
+                print("   WARN: %s did not parse on the newest post %s, though it parsed on %s "
+                      "— parser drift, the chart will lag"
+                      % (label, newest["article_date"], max(p["article_date"] for p in prior)))
+
     with open("spot_series.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=["obs_date", "ddr4_date", "nand_date", "article_date", "ddr4_mainstream_usd",
                                           "ddr4_pct_change", "nand512_tlc_usd",

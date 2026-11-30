@@ -220,6 +220,17 @@ if dead:
 s5, sd, sn = st["ddr5_retail"], st["dram_spot"], st["nand_spot"]
 as_of = ds["as_of"]
 
+# A weekly post that yields one benchmark but not the other is parser drift, not a quiet
+# market: the missing series' line just stops early while every other line keeps moving,
+# and nothing else on the page looks wrong. Refuse to publish that, naming the post.
+# --force overrides, because a post that genuinely omits the quote must not freeze the site.
+gaps = (ds.get("spot_parse") or {}).get("gaps") or []
+if gaps and not FORCE:
+    die("memwatch: SPOT PARSE GAP — the %s weekly post yielded no %s. Fix data/fetch_spot_quotes.py,\n"
+        "or rerun with --force if that post really lacks the quote.\n  %s"
+        % (ds["spot_parse"]["newest_weekly_post"],
+           ", ".join(g["series"] for g in gaps), gaps[0]["url"]))
+
 # interactive-chart gate: hovering must repaint the frame, not stack crosshairs
 rc, hv, hverr = run([PY, os.path.join(REPO, "scripts", "verify_hover.py")], timeout=300)
 if rc != 0:

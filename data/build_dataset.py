@@ -220,6 +220,28 @@ def stats(pts):
 
 ds["stats"] = {k: stats(v["pts"]) for k, v in ds["series"].items()}
 
+# ---------- 7. parse coverage of the newest weekly benchmark post ----------
+# The 512Gb TLC line silently ended on 9 Nov 2026 because the 25 Nov weekly post
+# parsed its DDR4 sentence but not its NAND one (a "Nov. 16" abbreviation truncated
+# the sentence before the price). Each chart line kept its own last date, so nothing
+# looked broken — the NAND line just stopped nine days early. Record the gap here and
+# let the deploy gate refuse to publish it.
+weekly = [r for r in spot if "memory spot price update" in (r.get("title") or "").lower()]
+parse_gaps = []
+newest_weekly = max((r["article_date"] for r in weekly if r.get("article_date")), default=None)
+if newest_weekly:
+    newest = next(r for r in weekly if r["article_date"] == newest_weekly)
+    for field, label in (("ddr4_mainstream_usd", "DDR4 8Gb spot"),
+                         ("nand512_tlc_usd", "512Gb TLC spot")):
+        if not newest.get(field):
+            parse_gaps.append({"series": label, "article": newest_weekly, "url": newest["url"]})
+ds["spot_parse"] = {"newest_weekly_post": newest_weekly, "gaps": parse_gaps}
+if parse_gaps:
+    print("WARN: newest weekly post %s parsed without %s — parser drift, that line will lag"
+          % (newest_weekly, ", ".join(g["series"] for g in parse_gaps)))
+else:
+    print("spot parse: newest weekly post %s carries both benchmarks" % newest_weekly)
+
 # A series that lost its history is a data problem, not a reason to ship a blank
 # page: say which one is short and keep going (the map-style KeyError that froze
 # this site for four days in Nov 2026 came from exactly this line).
