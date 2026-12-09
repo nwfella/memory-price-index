@@ -703,5 +703,20 @@
   "err": null,
   "ddr4_ctx": "mainstream chips (i.e., 1Gx8 3200MT/s) fell by 2.66% from US$43.21 last week (Nov. 25) to US$42.06 this week (Dec. 1).",
   "nand_ctx": "512Gb TLC wafers fell 8.18% this week (Nov. 30), where average quotations came to US$12.659."
+ },
+ {
+  "url": "https://www.trendforce.com/news/2026/12/09/insights-memory-spot-price-update-512gb-tlc-nand-wafer-spot-prices-tumble-20-46-amid-inventory-sell-offs/",
+  "article_date": "2026-12-09",
+  "ddr4_date": "2026-12-08",
+  "nand_date": "2026-12-07",
+  "obs_date": "2026-12-08",
+  "ddr4_mainstream_usd": 40.8,
+  "nand512_tlc_usd": 10.069,
+  "ddr4_pct_change": 1.85,
+  "nand_pct_change": 20.46,
+  "title": "[Insights] Memory Spot Price Update: 512Gb TLC NAND Wafer Spot Prices Tumble 20.46% Amid Inventory Sell-Offs",
+  "err": null,
+  "ddr4_ctx": "mainstream chips (i.e., DDR4 1Gx8 3200MT/s) has dropped by 1.85% from US$41.57 last week (Dec. 2) to US$40.80 this week (Dec. 8).",
+  "nand_ctx": "512Gb TLC wafers dropped by 20.46% this week (Dec. 7), with average quotations arriving at US$10.069."
  }
 ]
