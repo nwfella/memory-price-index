@@ -1,42 +1,42 @@
 {
- "fetched_at": "2026-12-08T15:40:19Z",
+ "fetched_at": "2026-12-10T18:01:52Z",
  "boards": [
   {
    "id": "dram_spot",
    "label": "DRAM spot",
    "unit": "$/chip",
    "source_url": "https://www.trendforce.com/price/dram/dram_spot",
-   "as_of": "2026-12-08 18:10 (GMT+8)",
+   "as_of": "2026-12-10 18:10 (GMT+8)",
    "rows": [
     {
      "name": "DDR5 16Gb (2Gx8) 4800/5600",
-     "value": 56.5,
-     "chg": -1.05
+     "value": 55.833,
+     "chg": -0.6
     },
     {
      "name": "DDR5 16Gb (2Gx8) eTT",
-     "value": 30.85,
-     "chg": 0.0
+     "value": 30.75,
+     "chg": -0.16
     },
     {
      "name": "DDR4 16Gb (2Gx8) 3200",
-     "value": 73.0,
-     "chg": -0.34
+     "value": 71.625,
+     "chg": -0.69
     },
     {
      "name": "DDR4 16Gb (2Gx8) eTT",
-     "value": 11.525,
-     "chg": -0.86
+     "value": 11.263,
+     "chg": -0.99
     },
     {
      "name": "DDR4 8Gb (1Gx8) 3200",
-     "value": 40.804,
-     "chg": -0.52
+     "value": 40.607,
+     "chg": -0.22
     },
     {
      "name": "DDR4 8Gb (1Gx8) eTT",
-     "value": 5.0,
-     "chg": -0.6
+     "value": 4.882,
+     "chg": -1.17
     },
     {
      "name": "DDR3 4Gb 512Mx8 1600/1866",
