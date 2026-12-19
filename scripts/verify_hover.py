@@ -1,13 +1,25 @@
 #!/usr/bin/env python3
 """Regression gate: the chart must repaint its frame, not stack crosshairs.
 
-Sweeps ~61 synthetic mousemoves across the main chart in headless Chrome and
-counts how many canvas columns are painted with the crosshair stroke.
-A correct build leaves exactly ONE. The smear bug produced ~59 (and never
-cleared on mouseleave).
+Sweeps ~61 synthetic mousemoves across the main chart in headless Chrome, then
+checks the *whole frame*, not a fixed pixel position:
+
+  * after the sweep the canvas is pixel-identical to a single-frame hover at the
+    final cursor position (a stacking build leaves every previous crosshair)
+  * after mouseleave the canvas is pixel-identical to the idle frame
+  * exactly one column (relative to idle) is drawn during hover, zero when idle
+  * the tooltip is actually visible (opacity 1, not just leftover text)
+
+The earlier version counted crosshair-coloured pixels at one fixed hover point
+(62% of width). Because the x-axis ticks slide daily with the data window, the
+probe could land its crosshair exactly on top of a monthly gridline; the blend
+pushes the pixels out of the colour/alpha band and the gate reads 0 columns and
+blocks the deploy even though the chart is correct. Frame comparison does not
+depend on where the crosshair lands.
 
     python scripts/verify_hover.py            # deploy gate: [skip] if it cannot run
     python scripts/verify_hover.py --strict   # interactive: unavailability = failure
+    python scripts/verify_hover.py path.html  # gate a specific artifact
 
 Exit codes: 0 pass or [skip], 1 definitive failure.
 A probe that cannot RUN (no browser, service/cron context, headless quirk) reports
@@ -33,51 +45,92 @@ CHROME_CANDIDATES = [
 
 PROBE = """
 <script>
-function crosshairColumns(cv) {
-  const ctx = cv.getContext("2d");
-  const w = cv.width, h = cv.height;
-  const d = ctx.getImageData(0, 0, w, h).data;
-  let cols = 0;
-  for (let x = 0; x < w; x++) {
+(function () {
+  function grab(cv) {
+    const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+    return d;
+  }
+  function diffPixels(a, b) {
     let n = 0;
-    for (let y = 0; y < h; y++) {
-      const i = (y * w + x) * 4;
-      // canvas is transparent; getImageData is UNPREMULTIPLIED:
-      // crosshair rgba(232,237,245,.30) reads back as ~(232,237,245, a=76)
-      if (d[i+3] > 35 && d[i+3] < 140 && d[i] > 200 &&
-          Math.abs(d[i]-d[i+1]) < 18 && Math.abs(d[i+1]-d[i+2]) < 26) n++;
+    for (let i = 0; i < a.length; i += 4)
+      if (a[i] !== b[i] || a[i+1] !== b[i+1] || a[i+2] !== b[i+2] || a[i+3] !== b[i+3]) n++;
+    return n;
+  }
+  // Columns that differ from the idle frame over most of the canvas height.
+  // Color-agnostic: works when the crosshair is blended over a gridline/mark.
+  function drawnColumns(cv, idle) {
+    const cur = grab(cv), w = cv.width, h = cv.height;
+    let cols = 0;
+    for (let x = 0; x < w; x++) {
+      let n = 0;
+      for (let y = 0; y < h; y++) {
+        const i = (y * w + x) * 4;
+        if (cur[i] !== idle[i] || cur[i+1] !== idle[i+1] ||
+            cur[i+2] !== idle[i+2] || cur[i+3] !== idle[i+3]) n++;
+      }
+      if (n > h * 0.55) cols++;
     }
-    if (n > h * 0.55) cols++;
+    return cols;
   }
-  return cols;
-}
-window.addEventListener("load", () => setTimeout(() => {
-  const cv = document.getElementById("mainChart");
-  if (!cv) { document.title = JSON.stringify({error: "no #mainChart"}); return; }
-  const r = cv.getBoundingClientRect();
-  const y = r.top + r.height / 2;
-  const noHover = crosshairColumns(cv);
-  for (let i = 0; i <= 60; i++) {
-    cv.dispatchEvent(new MouseEvent("mousemove", {
-      clientX: r.left + 60 + (r.width - 90) * (i / 60), clientY: y, bubbles: true}));
-  }
-  cv.dispatchEvent(new MouseEvent("mousemove", {
-    clientX: r.left + r.width * 0.62, clientY: y, bubbles: true}));
-  const afterSweep = crosshairColumns(cv);
-  cv.dispatchEvent(new MouseEvent("mouseleave", {bubbles: true}));
-  const afterLeave = crosshairColumns(cv);
-  const tip = document.getElementById("tip");
-  document.title = JSON.stringify({
-    noHover, afterSweep, afterLeave,
-    tooltipVisible: !!tip && tip.textContent.length > 8,
-    tooltipText: tip ? tip.textContent.slice(0, 32) : ""
-  });
-}, 1200));
+  function finish(obj) { document.title = JSON.stringify(obj); }
+  window.onerror = (msg) => finish({error: "probe error: " + msg});
+
+  window.addEventListener("load", () => setTimeout(() => {
+    try {
+      const cv = document.getElementById("mainChart");
+      if (!cv) { finish({error: "no #mainChart"}); return; }
+      const tip = document.getElementById("tip");
+      const r = cv.getBoundingClientRect();
+      const y = r.top + r.height / 2;
+      const move = cx => cv.dispatchEvent(new MouseEvent("mousemove",
+        {clientX: cx, clientY: y, bubbles: true}));
+
+      // Warm-up hover+leave: the very first paint at load can differ by a few
+      // text-antialiasing pixels once fonts settle, so the idle baseline is taken
+      // after one full hover cycle rather than at t=0.
+      move(r.left + r.width * 0.30);
+      cv.dispatchEvent(new MouseEvent("mouseleave", {bubbles: true}));
+      const idle = grab(cv);
+      const idleCols = drawnColumns(cv, idle);
+
+      for (let i = 0; i <= 60; i++) move(r.left + 60 + (r.width - 90) * (i / 60));
+      move(r.left + r.width * 0.62);
+
+      const sweepFrame = grab(cv);
+      const afterSweepCols = drawnColumns(cv, idle);
+      const sweptDiff = diffPixels(sweepFrame, idle);
+      // Inline style, not computed: the .1s CSS opacity transition means
+      // getComputedStyle still reads 0 right after the handler sets it.
+      const tipOpacity = tip ? tip.style.opacity : "0";
+      const tooltipVisible = !!tip && tip.textContent.length > 8 && parseFloat(tipOpacity) > 0.5;
+      const tooltipText = tip ? tip.textContent.slice(0, 32) : "";
+
+      cv.dispatchEvent(new MouseEvent("mouseleave", {bubbles: true}));
+      const leaveFrame = grab(cv);
+      const leaveVsIdle = diffPixels(leaveFrame, idle);
+      const afterLeaveCols = drawnColumns(cv, idle);
+
+      // Reference single frame: idle -> one hover at the same final position.
+      move(r.left + r.width * 0.62);
+      const singleFrame = grab(cv);
+      const sweepVsSingle = diffPixels(sweepFrame, singleFrame);
+
+      finish({
+        idleCols, afterSweepCols, afterLeaveCols,
+        sweptDiff, leaveVsIdle, sweepVsSingle,
+        tooltipVisible, tooltipOpacity: tipOpacity, tooltipText
+      });
+    } catch (e) {
+      finish({error: "probe exception: " + (e && e.message ? e.message : e)});
+    }
+  }, 1200));
+})();
 </script>
 """
 
-
 STRICT = "--strict" in sys.argv   # unavailability becomes a failure (interactive use)
+_ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+ARTIFACT = os.path.abspath(_ARGS[0]) if _ARGS else INDEX
 
 
 def browsers():
@@ -121,9 +174,9 @@ def main():
         print("[skip] no Chrome/Edge found — hover gate not run")
         return 0
 
-    html = open(INDEX, encoding="utf-8").read()
+    html = open(ARTIFACT, encoding="utf-8").read()
     if "<title>Memwatch" not in html:
-        print("[FAIL] index.html does not look like the built page")
+        print("[FAIL] %s does not look like the built page" % os.path.basename(ARTIFACT))
         return 1
 
     tmpdir = tempfile.mkdtemp(prefix="memwatch-hover-")
@@ -147,7 +200,7 @@ def main():
         return 0 if not STRICT else 1
 
     try:
-        res = json.loads(raw.replace("&quot;", chr(34)))
+        res = json.loads(raw.replace("&quot;", chr(34)).replace("&amp;", "&"))
     except Exception:
         print("[skip] hover gate produced unparseable output: %r" % raw[:120])
         return 0 if not STRICT else 1
@@ -156,16 +209,33 @@ def main():
         print("[FAIL] %s" % res["error"])
         return 1
 
-    ok = (res["afterSweep"] == 1 and res["noHover"] == 0 and res["afterLeave"] == 0
-          and res.get("tooltipVisible"))
-    msg = ("crosshair columns: idle=%d after 61 moves=%d after leave=%d | tooltip=%s %r"
-           % (res["noHover"], res["afterSweep"], res["afterLeave"],
+    msg = ("drawn columns: idle=%d after 61 moves=%d after leave=%d | "
+           "leave-vs-idle px=%d, sweep-vs-single-frame px=%d, swept px=%d | tooltip=%s %r"
+           % (res["idleCols"], res["afterSweepCols"], res["afterLeaveCols"],
+              res["leaveVsIdle"], res["sweepVsSingle"], res["sweptDiff"],
               res.get("tooltipVisible"), res.get("tooltipText", "")))
-    if ok:
+    fails = []
+    if res["idleCols"] != 0:
+        fails.append("idle frame is not clean")
+    # One 1px vertical line can antialias across two device columns, so accept
+    # 1-2 adjacent columns; a stacking build drew ~60 (and ~120 with leave).
+    if not (1 <= res["afterSweepCols"] <= 2):
+        fails.append("expected 1-2 drawn columns after the sweep")
+    if res["afterLeaveCols"] > 2 or res["leaveVsIdle"] != 0:
+        fails.append("mouseleave did not restore the idle frame")
+    if res["sweepVsSingle"] != 0:
+        fails.append("swept frame differs from a single-frame hover (stacked crosshairs)")
+    if res["sweptDiff"] <= 50:
+        fails.append("hover did not paint the frame")
+    if not res.get("tooltipVisible"):
+        fails.append("tooltip not visible")
+
+    if not fails:
         print("[ok] hover repaint gate passed — " + msg)
         return 0
     print("[FAIL] hover repaint gate: " + msg)
-    print("       expected exactly 1 crosshair column after the sweep, 0 idle and after leave.")
+    for f in fails:
+        print("       - " + f)
     return 1
 
 
