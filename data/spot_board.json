@@ -1,42 +1,42 @@
 {
- "fetched_at": "2026-12-27T15:40:52Z",
+ "fetched_at": "2026-12-28T15:40:36Z",
  "boards": [
   {
    "id": "dram_spot",
    "label": "DRAM spot",
    "unit": "$/chip",
    "source_url": "https://www.trendforce.com/price/dram/dram_spot",
-   "as_of": "2026-12-24 18:10 (GMT+8)",
+   "as_of": "2026-12-28 18:10 (GMT+8)",
    "rows": [
     {
      "name": "DDR5 16Gb (2Gx8) 4800/5600",
      "value": 49.167,
-     "chg": -0.67
+     "chg": 0.0
     },
     {
      "name": "DDR5 16Gb (2Gx8) eTT",
-     "value": 29.75,
-     "chg": -0.5
+     "value": 29.65,
+     "chg": -0.34
     },
     {
      "name": "DDR4 16Gb (2Gx8) 3200",
-     "value": 64.875,
-     "chg": -0.95
+     "value": 64.5,
+     "chg": -0.58
     },
     {
      "name": "DDR4 16Gb (2Gx8) eTT",
      "value": 10.1,
-     "chg": -0.98
+     "chg": 0.0
     },
     {
      "name": "DDR4 8Gb (1Gx8) 3200",
      "value": 38.1,
-     "chg": -0.52
+     "chg": 0.0
     },
     {
      "name": "DDR4 8Gb (1Gx8) eTT",
-     "value": 4.236,
-     "chg": -1.03
+     "value": 4.21,
+     "chg": -0.61
     },
     {
      "name": "DDR3 4Gb 512Mx8 1600/1866",
@@ -45,23 +45,23 @@
     },
     {
      "name": "DDR5 UDIMM 16GB 4800/5600",
-     "value": 243.6,
-     "chg": -0.03
+     "value": 243.267,
+     "chg": -0.14
     },
     {
      "name": "DDR4 UDIMM 16GB 3200",
-     "value": 162.05,
-     "chg": -0.19
+     "value": 161.436,
+     "chg": -0.38
     },
     {
      "name": "GDDR5 8Gb",
-     "value": 12.382,
-     "chg": 0.37
+     "value": 12.427,
+     "chg": 0.36
     },
     {
      "name": "GDDR6 8Gb",
-     "value": 12.683,
-     "chg": 0.78
+     "value": 12.731,
+     "chg": 0.38
     }
    ]
   },
@@ -70,37 +70,37 @@
    "label": "NAND wafer spot",
    "unit": "$/wafer",
    "source_url": "https://www.trendforce.com/price/flash/wafer_spot",
-   "as_of": "2026-12-14 14:40 (GMT+8)",
+   "as_of": "2026-12-21 14:40 (GMT+8)",
    "rows": [
     {
      "name": "SLC 2Gb 256MBx8",
      "value": 4.588,
-     "chg": -0.04
+     "chg": 0.0
     },
     {
      "name": "SLC 1Gb 128MBx8",
-     "value": 3.335,
-     "chg": -0.09
+     "value": 3.323,
+     "chg": -0.36
     },
     {
      "name": "MLC 64Gb 8GBx8",
-     "value": 45.333,
-     "chg": 0.55
+     "value": 45.326,
+     "chg": -0.02
     },
     {
      "name": "MLC 32Gb 4GBx8",
-     "value": 21.283,
-     "chg": 0.39
+     "value": 21.317,
+     "chg": 0.16
     },
     {
      "name": "512Gb TLC",
-     "value": 9.375,
-     "chg": -6.89
+     "value": 9.236,
+     "chg": -1.48
     },
     {
      "name": "256Gb TLC",
-     "value": 11.571,
-     "chg": -8.86
+     "value": 10.893,
+     "chg": -5.86
     },
     {
      "name": "128Gb TLC",
@@ -110,22 +110,22 @@
     {
      "name": "MicroSD 16GB",
      "value": 2.05,
-     "chg": -3.98
+     "chg": 0.0
     },
     {
      "name": "MicroSD 32GB",
      "value": 2.8,
-     "chg": -6.67
+     "chg": 0.0
     },
     {
      "name": "MicroSD 64GB",
-     "value": 4.05,
-     "chg": -8.99
+     "value": 3.9,
+     "chg": -3.7
     },
     {
      "name": "MicroSD 128GB",
-     "value": 8.65,
-     "chg": -2.81
+     "value": 8.4,
+     "chg": -2.89
     }
    ]
   }
